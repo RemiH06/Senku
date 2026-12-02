@@ -1,0 +1,43 @@
+# CI de Senku. Las pruebas corren en cada push y PR. Si pasan en un push a main, otro job (que no corre código
+# del proyecto) adelanta la rama `verde` a ese commit; Pixilate solo despliega lo que hay en `verde`
+# (cd.sh de 29.Bakery). Acciones solo de GitHub y fijadas por SHA.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - run: python -m py_compile bot.py commands.py
+      - run: python -m unittest discover -s tests -t . -v
+
+  verde:
+    needs: pruebas
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # Sin --force: si `verde` no es ancestro de este commit, el push falla en vez de reescribir la rama.
+      - run: git push origin "${GITHUB_SHA}:refs/heads/verde"
