@@ -1,0 +1,24 @@
+# Senku en Pixilate, junto a Wicker. Discord es saliente: no publica puertos.
+# Secretos en ${HOME}/.config/senku.env (600, nunca en el repo):
+#   DISCORD_TOKEN=<token del bot>
+#   WICKER_KEY=<llave del cliente de Wicker de Senku>
+# Levantar: docker compose up -d --build
+services:
+  senku:
+    build: .
+    image: senku:local
+    restart: unless-stopped
+    env_file: ${HOME}/.config/senku.env
+    environment:
+      # La entrada baja de Wicker, por la red de Docker que comparten.
+      WICKER_URL: http://wicker:8064/v1
+    networks: [wicker]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+networks:
+  wicker:
+    external: true

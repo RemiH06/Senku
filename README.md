@@ -7,11 +7,11 @@
 ╚════██║██╔══╝  ██║╚██╗██║██╔═██╗ ██║   ██║
 ███████║███████╗██║ ╚████║██║  ██╗╚██████╔╝
 ╚══════╝╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚═════╝ 
-       by RemLam (@RemiH06)          version 1.0
+       by RemLam (@RemiH06)          version 2.0
 ```
 
 ### General Description
-A bot that uses de OpenAI API to answer to any question.
+A Discord bot that answers any question with local models, through [Wicker](https://github.com/RemiH06/Wicker) (an OpenAI-compatible API in front of the models running at home).
 
 ## Installation
 
@@ -21,8 +21,13 @@ A bot that uses de OpenAI API to answer to any question.
 
 2. Make sure you have this in a file named ".secrets"
 
-    `OPENAI_API_KEY=XXXXXXXXXXXXXXXXXXXXXXXX`
     `DISCORD_TOKEN=XXXXXXXXXXXXXXXXXXXXXXXXXX`
+    `WICKER_URL=https://<wicker host>/v1`
+    `WICKER_KEY=XXXXXXXXXXXXXXXXXXXXXXXX`
+
+   `SENKU_MODELO` picks the model (default `principal`). Any OpenAI-compatible API works.
+
+3. Run it with `python bot.py`, or with Docker next to Wicker: `docker compose up -d --build` (secrets in `~/.config/senku.env`).
 
 ## Launch arguments
 
@@ -35,4 +40,4 @@ A bot that uses de OpenAI API to answer to any question.
 
 ## Future Features
 
-- Hosted permanently at The Bakery
+- Conversation memory per channel

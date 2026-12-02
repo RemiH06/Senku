@@ -1,25 +1,62 @@
-import discord
 import os
-from openai import OpenAI
+
+import discord
 from dotenv import load_dotenv
+from openai import APIStatusError, AsyncOpenAI
+
 from commands import ejecutar_comando, get_comandos
 
-# Shhhh
+# Shhhh. En el contenedor las variables ya vienen del entorno y ganan sobre el archivo.
 load_dotenv(".secrets")
-openai_api_key = os.getenv("OPENAI_API_KEY")
-discord_token = os.getenv("DISCORD_TOKEN")
+discord_token = os.environ["DISCORD_TOKEN"]
+modelo = os.getenv("SENKU_MODELO", "principal")
 
-# Cliente de OpenAI
-openai_client = OpenAI(api_key=openai_api_key)
+# Wicker: API compatible con OpenAI delante de los modelos locales. Asíncrono para no congelar a
+# Discord mientras la petición espera turno. Sin reintentos: los 429 y 503 traen su Retry-After.
+modelos = AsyncOpenAI(
+    base_url=os.environ["WICKER_URL"],
+    api_key=os.environ["WICKER_KEY"],
+    max_retries=0,
+    timeout=240,
+)
 
 # Cliente de Discord
 intents = discord.Intents.default()
 intents.message_content = True
 client = discord.Client(intents=intents)
 
+# Discord admite 2000 caracteres por mensaje.
+LIMITE = 2000
+
+
+def cuando(error):
+    segundos = error.response.headers.get("retry-after", "")
+    return f"en {segundos} segundos" if segundos.isdigit() else "en un rato"
+
+
+async def preguntar(prompt):
+    try:
+        respuesta = await modelos.chat.completions.create(
+            model=modelo, messages=[{"role": "user", "content": prompt}]
+        )
+        return respuesta.choices[0].message.content or "No se me ocurrió nada :thinking:"
+    except APIStatusError as e:
+        if e.status_code == 429:
+            return f":hourglass: Ya me hicieron muchas preguntas. Intenta {cuando(e)}."
+        if e.status_code == 503:
+            return f":sleeping: El horno no está disponible. Intenta {cuando(e)}."
+        print(f"Wicker respondió {e.status_code}")
+        return ":x: Algo falló de mi lado."
+    except Exception as e:
+        # Solo el tipo: el mensaje de algunas excepciones trae el cuerpo de la petición.
+        print(f"Error al hablar con Wicker: {type(e).__name__}")
+        return ":x: No pude hablar con el modelo."
+
+
 @client.event
 async def on_ready():
-    print(f'Bot conectado como {client.user}')
+    print(f"Bot conectado como {client.user}")
+
 
 @client.event
 async def on_message(message):
@@ -28,21 +65,12 @@ async def on_message(message):
 
     contenido = message.content.strip()
 
-    # OpenAI cobra 
     if contenido.startswith("!senku "):
         prompt = contenido[len("!senku "):]
-
-        try:
-            response = openai_client.chat.completions.create(
-                model="gpt-3.5-turbo",
-                messages=[{"role": "user", "content": prompt}]
-            )
-            reply = response.choices[0].message.content
-            await message.channel.send(reply)
-
-        except Exception as e:
-            await message.channel.send(":x: Error: Se te acabó la feria :scream:. Dile al admin que le pague más a OpenAI :money_mouth:")
-            print(f"Error con OpenAI: {e}")
+        async with message.channel.typing():
+            reply = await preguntar(prompt)
+        for i in range(0, len(reply), LIMITE):
+            await message.channel.send(reply[i:i + LIMITE])
         return
 
     # Otros comandos
@@ -57,6 +85,7 @@ async def on_message(message):
                 await message.channel.send(respuesta)
             else:
                 await message.channel.send("No te entendí we")
+
 
 # Cmon botsito
 client.run(discord_token)

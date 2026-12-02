@@ -1,6 +1,6 @@
 comandos = {
     "hi": "¡Hola! ¿Cómo estás?",
-    "info": "Soy un bot impulsado por GPT. Usa `!senku <mensaje>` para preguntarme algo.",
+    "info": "Soy un bot impulsado por modelos locales. Usa `!senku <mensaje>` para preguntarme algo.",
     "help": "Puedes usar `!senku <mensaje>` para interactuar conmigo, o `!commands` para ver esta lista.",
     "commands": "Muestra la lista de comandos disponibles.",
 }
