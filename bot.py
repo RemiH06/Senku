@@ -4,12 +4,20 @@ import discord
 from dotenv import load_dotenv
 from openai import APIStatusError, AsyncOpenAI
 
-from commands import ejecutar_comando, get_comandos
+from commands import ejecutar_comando
 
 # Shhhh. En el contenedor las variables ya vienen del entorno y ganan sobre el archivo.
 load_dotenv(".secrets")
 discord_token = os.environ["DISCORD_TOKEN"]
 modelo = os.getenv("SENKU_MODELO", "principal")
+# polymath es el modelo sin rechazos: solo para quien esté en la lista (IDs de Discord separados por comas,
+# o * para todos). Esos usuarios lo usan también con !senku.
+POLYMATH = "polymath"
+usuarios_polymath = {u.strip() for u in os.getenv("SENKU_POLYMATH_USUARIOS", "").split(",") if u.strip()}
+
+# Wicker corta en 1024 fichas a los clientes bajos: pedir respuestas cortas evita que lleguen mochas.
+SISTEMA = ("Eres Senku, un bot de Discord curioso y entusiasta de la ciencia. Contesta en el idioma del usuario, "
+           "directo y breve: menos de 250 palabras salvo que pidan más. Usa formato de Discord (markdown).")
 
 # Wicker: API compatible con OpenAI delante de los modelos locales. Asíncrono para no congelar a
 # Discord mientras la petición espera turno. Sin reintentos: los 429 y 503 traen su Retry-After.
@@ -34,17 +42,23 @@ def cuando(error):
     return f"en {segundos} segundos" if segundos.isdigit() else "en un rato"
 
 
-async def preguntar(prompt):
+def puede_polymath(autor):
+    return "*" in usuarios_polymath or str(autor.id) in usuarios_polymath
+
+
+async def preguntar(prompt, modelo_pedido):
     try:
         respuesta = await modelos.chat.completions.create(
-            model=modelo, messages=[{"role": "user", "content": prompt}]
+            model=modelo_pedido,
+            messages=[{"role": "system", "content": SISTEMA}, {"role": "user", "content": prompt}],
         )
         return respuesta.choices[0].message.content or "No se me ocurrió nada :thinking:"
     except APIStatusError as e:
         if e.status_code == 429:
             return f":hourglass: Ya me hicieron muchas preguntas. Intenta {cuando(e)}."
         if e.status_code == 503:
-            return f":sleeping: El horno no está disponible. Intenta {cuando(e)}."
+            # En nivel bajo Wicker no saca un modelo cargado: si otro está en la GPU, también es 503.
+            return f":sleeping: El horno está ocupado o apagado. Intenta {cuando(e)}."
         print(f"Wicker respondió {e.status_code}")
         return ":x: Algo falló de mi lado."
     except Exception as e:
@@ -55,6 +69,7 @@ async def preguntar(prompt):
 
 @client.event
 async def on_ready():
+    await client.change_presence(activity=discord.Game("!comandos · modelos locales"))
     print(f"Bot conectado como {client.user}")
 
 
@@ -64,27 +79,34 @@ async def on_message(message):
         return
 
     contenido = message.content.strip()
+    if not contenido.startswith("!") or len(contenido) < 2:
+        return
 
-    if contenido.startswith("!senku "):
-        prompt = contenido[len("!senku "):]
+    comando, *resto = contenido[1:].split(maxsplit=1)
+    comando, args = comando.lower(), resto[0] if resto else ""
+
+    if comando in ("senku", POLYMATH):
+        if not args:
+            await message.channel.send(f"Pregúntame algo: `!{comando} ¿por qué el cielo es azul?`")
+            return
+        if comando == POLYMATH and not puede_polymath(message.author):
+            await message.channel.send(":lock: `!polymath` es solo para usuarios autorizados.")
+            return
+        elegido = POLYMATH if comando == POLYMATH or puede_polymath(message.author) else modelo
         async with message.channel.typing():
-            reply = await preguntar(prompt)
+            reply = await preguntar(args, elegido)
         for i in range(0, len(reply), LIMITE):
             await message.channel.send(reply[i:i + LIMITE])
         return
 
-    # Otros comandos
-    if contenido.startswith("!"):
-        comando = contenido[1:].strip().lower()
-
-        if comando == "comandos":
-            await message.channel.send(f"📋 **Lista de comandos:**\n{get_comandos()}")
-        else:
-            respuesta = ejecutar_comando(comando)
-            if respuesta:
-                await message.channel.send(respuesta)
-            else:
-                await message.channel.send("No te entendí we")
+    respuesta = ejecutar_comando(comando, args, message)
+    if isinstance(respuesta, tuple):
+        for emoji in respuesta[1]:
+            await message.add_reaction(emoji)
+    elif respuesta:
+        await message.channel.send(respuesta)
+    else:
+        await message.channel.send("No te entendí we. Prueba `!comandos`.")
 
 
 # Cmon botsito

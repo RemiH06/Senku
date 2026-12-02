@@ -2,6 +2,7 @@
 # Secretos en ${HOME}/.config/senku.env (600, nunca en el repo):
 #   DISCORD_TOKEN=<token del bot>
 #   WICKER_KEY=<llave del cliente de Wicker de Senku>
+#   SENKU_POLYMATH_USUARIOS=<IDs de Discord separados por comas> (opcional)
 # Levantar: docker compose up -d --build
 services:
   senku:
