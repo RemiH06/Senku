@@ -1,3 +1,4 @@
+import random
 import unittest
 from types import SimpleNamespace as N
 
@@ -16,7 +17,11 @@ class Comandos(unittest.TestCase):
     def test_lista_y_alias(self):
         for nombre in ("comandos", "commands", "help", "ayuda"):
             self.assertIn("!senku", ejecutar_comando(nombre, "", mensaje()))
-        self.assertEqual(ejecutar_comando("hi", "", mensaje())[0], ejecutar_comando("hola", "", mensaje())[0])
+        # El saludo sale al azar: con la misma semilla, el alias tiene que dar lo mismo que el comando
+        random.seed(7)
+        hi = ejecutar_comando("hi", "", mensaje())
+        random.seed(7)
+        self.assertEqual(hi, ejecutar_comando("hola", "", mensaje()))
 
     def test_desconocido(self):
         self.assertIsNone(ejecutar_comando("nada", "", mensaje()))
